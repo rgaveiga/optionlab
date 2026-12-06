@@ -10,7 +10,18 @@ from typing import cast
 
 from scipy import optimize
 from scipy.special import ndtr
-from numpy import asarray, exp, isfinite, isscalar, maximum, pi, where, zeros_like
+from numpy import (
+    asarray,
+    exp,
+    isfinite,
+    isscalar,
+    maximum,
+    ndim,
+    ones_like,
+    pi,
+    where,
+    zeros_like,
+)
 from numpy.lib.scimath import log, sqrt
 
 from optionlab.models import BlackScholesInfo, OptionType, FloatOrNdarray
@@ -653,26 +664,34 @@ def get_probability_of_touch(
     expiration.
     """
 
+    if option_type not in ("call", "put"):
+        raise ValueError("Option type must be either 'call' or 'put'!")
+
     mu = (r - y - 0.5 * vol * vol) / (vol * vol)
     lam = abs(mu)
     sigma = vol * sqrt(years_to_maturity)
-    z = log(x / s) / sigma + lam * sigma
     exp1 = mu + lam
     exp2 = mu - lam
 
-    if option_type == "call":
-        if s >= x:
-            return 1.0
-        else:
-            return ((x / s) ** exp1) * ndtr(-z) + ((x / s) ** exp2) * ndtr(
+    def unreached(strike):
+        z = log(strike / s) / sigma + lam * sigma
+
+        if option_type == "call":
+            return ((strike / s) ** exp1) * ndtr(-z) + ((strike / s) ** exp2) * ndtr(
                 2.0 * lam * sigma - z
             )
-    elif option_type == "put":
-        if s <= x:
-            return 1.0
-        else:
-            return ((x / s) ** exp1) * ndtr(z) + ((x / s) ** exp2) * ndtr(
-                z - 2.0 * lam * sigma
-            )
-    else:
-        raise ValueError("Option type must be either 'call' or 'put'!")
+
+        return ((strike / s) ** exp1) * ndtr(z) + ((strike / s) ** exp2) * ndtr(
+            z - 2.0 * lam * sigma
+        )
+
+    if ndim(x) == 0:
+        reached = s >= x if option_type == "call" else s <= x
+        return 1.0 if reached else unreached(x)
+
+    strikes = asarray(x, dtype=float)
+    reached = s >= strikes if option_type == "call" else s <= strikes
+    prob = ones_like(strikes)
+    prob[~reached] = unreached(strikes[~reached])
+
+    return prob

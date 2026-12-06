@@ -111,6 +111,68 @@ def test_probability_of_touch_matches_get_bs_info():
     )
 
 
+@pytest.mark.parametrize("y", [0.0, 0.03])
+def test_probability_of_touch_accepts_array_of_strikes(y):
+    # Strikes on both sides of spot, plus one exactly at spot.
+    strikes = np.array([80.0, 90.0, 100.0, 110.0, 120.0])
+    bs = get_bs_info(S0, strikes, RATE, VOL, YEARS, y)
+
+    call_touch = get_probability_of_touch("call", S0, strikes, RATE, VOL, YEARS, y)
+    put_touch = get_probability_of_touch("put", S0, strikes, RATE, VOL, YEARS, y)
+
+    assert call_touch.shape == strikes.shape
+    assert put_touch.shape == strikes.shape
+    assert call_touch == pytest.approx(bs.call_prob_of_touch)
+    assert put_touch == pytest.approx(bs.put_prob_of_touch)
+    # ITM strikes are certain, OTM strikes are strictly between 0 and 1.
+    assert list(call_touch[:3]) == [1.0, 1.0, 1.0]
+    assert list(put_touch[2:]) == [1.0, 1.0, 1.0]
+    assert np.all((call_touch[3:] > 0.0) & (call_touch[3:] < 1.0))
+    assert np.all((put_touch[:2] > 0.0) & (put_touch[:2] < 1.0))
+
+
+@pytest.mark.parametrize("option_type", ["call", "put"])
+def test_probability_of_touch_array_matches_scalar_calls(option_type):
+    strikes = np.array([85.0, 100.0, 115.0])
+
+    expected = [
+        get_probability_of_touch(option_type, S0, float(k), RATE, VOL, YEARS)
+        for k in strikes
+    ]
+
+    actual = get_probability_of_touch(option_type, S0, strikes, RATE, VOL, YEARS)
+
+    assert actual == pytest.approx(expected)
+
+
+@pytest.mark.parametrize("option_type", ["call", "put"])
+def test_probability_of_touch_scalar_input_returns_float(option_type):
+    for strike in (90.0, 100.0, 110.0):
+        result = get_probability_of_touch(option_type, S0, strike, RATE, VOL, YEARS)
+
+        assert isinstance(result, float)
+
+
+def test_probability_of_touch_skips_formula_for_reached_strikes():
+    # Low volatility makes the formula overflow for strikes that are already
+    # touched; those must come back as 1.0 without evaluating it.
+    with np.errstate(all="raise"):
+        result = get_probability_of_touch(
+            "put", 100.0, np.array([100.0, 200.0]), 0.05, 0.001, 0.5
+        )
+
+    np.testing.assert_array_equal(result, [1.0, 1.0])
+
+
+def test_probability_of_touch_invalid_option_type_raises():
+    with pytest.raises(ValueError):
+        get_probability_of_touch("straddle", S0, 100.0, RATE, VOL, YEARS)  # type: ignore[arg-type]
+    with pytest.raises(ValueError):
+        get_probability_of_touch(
+            "straddle", S0, np.array([90.0, 110.0]), RATE, VOL, YEARS  # type: ignore[arg-type]
+        )
+
+
 @pytest.mark.parametrize(("option_type", "strike"), [("call", 120.0), ("put", 80.0)])
 def test_probability_of_touch_matches_first_passage_distribution(option_type, strike):
     # Independent reflection-principle form for log(S_t / S_0), which follows
