@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 1.9.10 (2026-12-06)
+
+- Fixed `get_probability_of_touch` raising `ValueError` when given an array of
+  strikes; it now returns an array, matching `get_bs_info`
+
 ## 1.9.8 (2026-11-20)
 
 - Corrected Black-Scholes ITM probabilities to return the undiscounted
