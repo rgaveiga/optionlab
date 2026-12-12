@@ -10,7 +10,18 @@ from typing import cast
 
 from scipy import optimize
 from scipy.special import ndtr
-from numpy import asarray, exp, isfinite, isscalar, maximum, pi, where, zeros_like
+from numpy import (
+    asarray,
+    exp,
+    isfinite,
+    isscalar,
+    maximum,
+    ndim,
+    ones_like,
+    pi,
+    where,
+    zeros_like,
+)
 from numpy.lib.scimath import log, sqrt
 
 from optionlab.models import BlackScholesInfo, OptionType, FloatOrNdarray
@@ -92,46 +103,6 @@ def get_bs_info(
     discount_r = exp(-r * years_to_maturity)
     dividend_adjusted_spot = s * discount_y
 
-    d1 = (log(s / x) + (r - y + vol * vol / 2.0) * years_to_maturity) / (
-        vol * sqrt_time
-    )
-    d2 = d1 - vol * sqrt_time
-
-    cdf_d1 = ndtr(d1)
-    cdf_d2 = ndtr(d2)
-    cdf_minus_d1 = ndtr(-d1)
-    cdf_minus_d2 = ndtr(-d2)
-    pdf_d1 = exp(-0.5 * d1 * d1) / sqrt(2.0 * pi)
-
-    discounted_strike = x * discount_r
-    call_price = dividend_adjusted_spot * cdf_d1 - discounted_strike * cdf_d2
-    put_price = discounted_strike * cdf_minus_d2 - dividend_adjusted_spot * cdf_minus_d1
-
-    call_delta = discount_y * cdf_d1
-    put_delta = discount_y * (cdf_d1 - 1.0)
-
-    theta_decay = dividend_adjusted_spot * vol * pdf_d1 / (2.0 * sqrt_time)
-    call_theta = -(
-        theta_decay
-        + r * discounted_strike * cdf_d2
-        - y * dividend_adjusted_spot * cdf_d1
-    )
-    put_theta = -(
-        theta_decay
-        - r * discounted_strike * cdf_minus_d2
-        + y * dividend_adjusted_spot * cdf_minus_d1
-    )
-
-    gamma = discount_y * pdf_d1 / (s * vol * sqrt_time)
-    vega = dividend_adjusted_spot * pdf_d1 * sqrt_time / 100
-
-    rho_factor = x * years_to_maturity * discount_r / 100
-    call_rho = rho_factor * cdf_d2
-    put_rho = -rho_factor * cdf_minus_d2
-
-    call_itm_prob = cdf_d2
-    put_itm_prob = cdf_minus_d2
-
     mu = (r - y - 0.5 * vol * vol) / (vol * vol)
     # A pure first-passage probability has no payoff discount rate. Setting the
     # Laplace-transform parameter to zero reduces lambda to abs(mu); r remains
@@ -141,9 +112,8 @@ def get_bs_info(
     z = log(x / s) / sigma + lam * sigma
     exp1 = mu + lam
     exp2 = mu - lam
-    ratio = x / s
-    touch_high = ratio**exp1
-    touch_low = ratio**exp2
+    touch_high = (x / s) ** exp1
+    touch_low = (x / s) ** exp2
 
     call_prob_of_touch_value = touch_high * ndtr(-z) + touch_low * ndtr(
         2.0 * lam * sigma - z
@@ -159,6 +129,41 @@ def get_bs_info(
     else:
         call_prob_of_touch = where(s >= x, 1.0, call_prob_of_touch_value)
         put_prob_of_touch = where(s <= x, 1.0, put_prob_of_touch_value)
+    del z, touch_high, touch_low, call_prob_of_touch_value, put_prob_of_touch_value
+
+    d1 = (log(s / x) + (r - y + vol * vol / 2.0) * years_to_maturity) / sigma
+    d2 = d1 - sigma
+
+    pdf_d1 = exp(-0.5 * d1 * d1) / sqrt(2.0 * pi)
+    gamma = discount_y * pdf_d1 / (s * sigma)
+    vega = dividend_adjusted_spot * pdf_d1 * sqrt_time / 100
+    theta_decay = dividend_adjusted_spot * vol * pdf_d1 / (2.0 * sqrt_time)
+    del pdf_d1
+
+    cdf_d1, cdf_minus_d1 = ndtr(d1), ndtr(-d1)
+    call_itm_prob, put_itm_prob = ndtr(d2), ndtr(-d2)
+    del d1, d2
+
+    discounted_strike = x * discount_r
+    put_theta = -(
+        theta_decay
+        - r * discounted_strike * put_itm_prob
+        + y * dividend_adjusted_spot * cdf_minus_d1
+    )
+    call_theta = -(
+        theta_decay
+        + r * discounted_strike * call_itm_prob
+        - y * dividend_adjusted_spot * cdf_d1
+    )
+    del theta_decay
+    call_price = dividend_adjusted_spot * cdf_d1 - discounted_strike * call_itm_prob
+    put_price = discounted_strike * put_itm_prob - dividend_adjusted_spot * cdf_minus_d1
+    del discounted_strike, cdf_minus_d1
+    call_delta = discount_y * cdf_d1
+    put_delta = discount_y * (cdf_d1 - 1.0)
+    del cdf_d1
+    call_rho = x * years_to_maturity * discount_r / 100 * call_itm_prob
+    put_rho = -x * years_to_maturity * discount_r / 100 * put_itm_prob
 
     return BlackScholesInfo(
         call_price=call_price,
@@ -653,26 +658,34 @@ def get_probability_of_touch(
     expiration.
     """
 
+    if option_type not in ("call", "put"):
+        raise ValueError("Option type must be either 'call' or 'put'!")
+
     mu = (r - y - 0.5 * vol * vol) / (vol * vol)
     lam = abs(mu)
     sigma = vol * sqrt(years_to_maturity)
-    z = log(x / s) / sigma + lam * sigma
     exp1 = mu + lam
     exp2 = mu - lam
 
-    if option_type == "call":
-        if s >= x:
-            return 1.0
-        else:
-            return ((x / s) ** exp1) * ndtr(-z) + ((x / s) ** exp2) * ndtr(
+    def unreached(strike):
+        z = log(strike / s) / sigma + lam * sigma
+
+        if option_type == "call":
+            return ((strike / s) ** exp1) * ndtr(-z) + ((strike / s) ** exp2) * ndtr(
                 2.0 * lam * sigma - z
             )
-    elif option_type == "put":
-        if s <= x:
-            return 1.0
-        else:
-            return ((x / s) ** exp1) * ndtr(z) + ((x / s) ** exp2) * ndtr(
-                z - 2.0 * lam * sigma
-            )
-    else:
-        raise ValueError("Option type must be either 'call' or 'put'!")
+
+        return ((strike / s) ** exp1) * ndtr(z) + ((strike / s) ** exp2) * ndtr(
+            z - 2.0 * lam * sigma
+        )
+
+    if ndim(x) == 0:
+        reached = s >= x if option_type == "call" else s <= x
+        return 1.0 if reached else unreached(x)
+
+    strikes = asarray(x, dtype=float)
+    reached = s >= strikes if option_type == "call" else s <= strikes
+    prob = ones_like(strikes)
+    prob[~reached] = unreached(strikes[~reached])
+
+    return prob
