@@ -53,6 +53,14 @@ def test_get_pl_whole_strategy(covered_call_outputs):
     assert np.array_equal(pl, covered_call_outputs.data.strategy_profit)
 
 
+def test_get_pl_prices_not_shared_between_runs(nvidia, covered_call_outputs):
+    s, _ = get_pl(covered_call_outputs)
+    s -= 50
+
+    s2, _ = get_pl(run_strategy(nvidia | {"strategy": COVERED_CALL_LEGS}))
+    assert s2[0] == pytest.approx(nvidia["min_stock"])
+
+
 def test_get_pl_leg_zero(covered_call_outputs):
     s, pl = get_pl(covered_call_outputs, leg=0)
 
