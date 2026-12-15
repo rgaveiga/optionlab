@@ -158,10 +158,10 @@ def get_bs_info(
     del theta_decay
     call_price = dividend_adjusted_spot * cdf_d1 - discounted_strike * call_itm_prob
     put_price = discounted_strike * put_itm_prob - dividend_adjusted_spot * cdf_minus_d1
-    del discounted_strike, cdf_minus_d1
+    del discounted_strike
     call_delta = discount_y * cdf_d1
-    put_delta = discount_y * (cdf_d1 - 1.0)
-    del cdf_d1
+    put_delta = -discount_y * cdf_minus_d1
+    del cdf_d1, cdf_minus_d1
     call_rho = x * years_to_maturity * discount_r / 100 * call_itm_prob
     put_rho = -x * years_to_maturity * discount_r / 100 * put_itm_prob
 
@@ -258,7 +258,7 @@ def get_delta(
     if option_type == "call":
         return yfac * ndtr(d1)
     elif option_type == "put":
-        return yfac * (ndtr(d1) - 1.0)
+        return -yfac * ndtr(-d1)
     else:
         raise ValueError("Option must be either 'call' or 'put'!")
 
