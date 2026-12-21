@@ -57,6 +57,19 @@ def test_create_price_seq_coarse_step_keeps_cent_endpoints():
     assert seq[-1] == pytest.approx(268.99)
 
 
+def test_create_price_seq_is_cached_and_read_only():
+    seq = create_price_seq(100.0, 101.0)
+
+    assert create_price_seq(100.0, 101.0) is seq
+    assert create_price_seq(100.0, 101.0, 0.1) is not seq
+    assert create_price_seq(100.0, 102.0) is not seq
+    assert create_price_seq(99.0, 101.0) is not seq
+    assert not seq.flags.writeable
+
+    with pytest.raises(ValueError):
+        seq[0] = 0.0
+
+
 def test_create_price_seq_invalid_step():
     with pytest.raises(ValueError):
         create_price_seq(100.0, 101.0, 0.0)

@@ -53,9 +53,14 @@ def test_get_pl_whole_strategy(covered_call_outputs):
     assert np.array_equal(pl, covered_call_outputs.data.strategy_profit)
 
 
-def test_get_pl_prices_not_shared_between_runs(nvidia, covered_call_outputs):
+def test_get_pl_prices_cannot_corrupt_later_runs(nvidia, covered_call_outputs):
     s, _ = get_pl(covered_call_outputs)
-    s -= 50
+
+    # The price array is shared between runs, so in-place changes are refused
+    with pytest.raises(ValueError):
+        s -= 50
+
+    s = s - 50  # A new, writable array is fine
 
     s2, _ = get_pl(run_strategy(nvidia | {"strategy": COVERED_CALL_LEGS}))
     assert s2[0] == pytest.approx(nvidia["min_stock"])
