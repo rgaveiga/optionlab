@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 1.9.14 (2026-12-21)
+
+- Fix probability of touch at zero volatility or expiry.
+- Preserve small negative Black–Scholes deltas for deep out-of-the-money puts that previously rounded to zero.
+
 ## 1.9.10 (2026-12-06)
 
 - Fixed `get_probability_of_touch` raising `ValueError` when given an array of
