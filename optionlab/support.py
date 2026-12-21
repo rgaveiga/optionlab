@@ -225,6 +225,13 @@ def create_price_seq(
     ### Returns
 
     Array of sequential stock prices.
+
+    The result is cached for each combination of `min_price`, `max_price` and
+    `step`, so repeated calls (e.g., several `optionlab.engine.run_strategy`
+    calls on the same price domain) share the same array instead of creating a
+    new one. Changing any of these arguments produces a new array. The returned
+    array is read-only, so that it cannot be changed in place and corrupt the
+    cache; use `.copy()` to get a writable array.
     """
 
     if step <= 0.0:
@@ -234,14 +241,20 @@ def create_price_seq(
         if step == 0.01:
             # Legacy expression kept verbatim: arange's implicit ceil can add one
             # point past max_price, and downstream results are pinned to that grid
-            return round(
+            seq = round(
                 (arange((max_price - min_price) * 100 + 1) * 0.01 + min_price), 2
             )
+        else:
+            n = int(np.round((max_price - min_price) / step)) + 1
+            # Round to cent precision at least, finer if the step requires it
+            decimals = max(2, int(np.ceil(-np.log10(step))))
+            seq = round(arange(n) * step + min_price, decimals)
 
-        n = int(np.round((max_price - min_price) / step)) + 1
-        # Round to cent precision at least, finer if the step requires it
-        decimals = max(2, int(np.ceil(-np.log10(step))))
-        return round(arange(n) * step + min_price, decimals)
+        # The array is shared by every caller through the cache, so it must not
+        # be changed in place
+        seq.setflags(write=False)
+
+        return seq
     else:
         raise ValueError("Maximum price cannot be less than minimum price!")
 

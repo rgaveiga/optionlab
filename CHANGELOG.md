@@ -1,5 +1,10 @@
 # CHANGELOG
 
+## 1.10.0 (2026-12-21)
+
+- Several `run_strategy` calls on the same price domain (`min_stock`, `max_stock` and `price_step`) now share one cached stock price array instead of each making a copy; changing any of these inputs creates a new array.
+- The array returned by `create_price_seq` (and so `Outputs.data.stock_price_array` and the prices from `get_pl`) is now read-only; in-place changes raise `ValueError`, so use `.copy()` to get a writable array.
+
 ## 1.9.14 (2026-12-21)
 
 - Fix probability of touch at zero volatility or expiry.

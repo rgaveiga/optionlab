@@ -270,3 +270,31 @@ def test_array_model_does_not_populate_per_leg_profit_mc(nvidia_days):
     assert outputs.data.profit_mc.size == 0
     assert outputs.data.strategy_profit_mc.shape == terminal_prices.shape
     assert 0.0 < outputs.probability_of_profit < 1.0
+
+
+def test_runs_on_same_domain_share_price_array(nvidia):
+    first = run_strategy(nvidia | {"strategy": COVERED_CALL_LEGS})
+    second = run_strategy(nvidia | {"strategy": NAKED_CALL_LEG})
+
+    assert first.data.stock_price_array is second.data.stock_price_array
+    assert not first.data.stock_price_array.flags.writeable
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"min_stock": 100.0},
+        {"max_stock": 300.0},
+        {"price_step": 0.1},
+    ],
+)
+def test_changed_domain_creates_new_price_array(nvidia, change):
+    base = run_strategy(nvidia | {"strategy": COVERED_CALL_LEGS})
+    changed = run_strategy(nvidia | {"strategy": COVERED_CALL_LEGS} | change)
+
+    s = changed.data.stock_price_array
+    assert s is not base.data.stock_price_array
+    assert s[0] == pytest.approx(change.get("min_stock", nvidia["min_stock"]))
+    assert s[-1] == pytest.approx(change.get("max_stock", nvidia["max_stock"]))
+    step = change.get("price_step", 0.01)
+    assert np.allclose(np.diff(s), step)
