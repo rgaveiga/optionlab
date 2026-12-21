@@ -22,6 +22,17 @@ VOL = 0.3
 YEARS = 60 / 365
 
 
+def test_put_delta_retains_the_normal_tail():
+    strikes = np.array([80.0, 85.0])
+    d1 = get_d1(100.0, strikes, 0.03, 0.02, 1.0, 0.01)
+    expected = -np.exp(-0.01) * ndtr(-d1)
+    np.testing.assert_allclose(
+        get_delta("put", d1, 1.0, 0.01), expected, rtol=1e-12, atol=0
+    )
+    info = get_bs_info(100.0, strikes, 0.03, 0.02, 1.0, 0.01)
+    np.testing.assert_allclose(info.put_delta, expected, rtol=1e-12, atol=0)
+
+
 @pytest.mark.parametrize("y", [0.0, 0.03])
 @pytest.mark.parametrize("strike", [80.0, 100.0, 120.0])
 def test_put_call_parity(strike, y):
