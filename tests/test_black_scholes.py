@@ -175,6 +175,37 @@ def test_probability_of_touch_skips_formula_for_reached_strikes():
     np.testing.assert_array_equal(result, [1.0, 1.0])
 
 
+@pytest.mark.parametrize(
+    "option_type, rate, yield_, expected",
+    [
+        ("call", 0.1, 0, [1, 1, 1, 0]),
+        ("put", 0, 0.1, [0, 1, 1, 1]),
+    ],
+)
+def test_probability_of_touch_at_zero_volatility(option_type, rate, yield_, expected):
+    strikes = np.array([85.0, 95.0, 105.0, 115.0])
+    np.testing.assert_array_equal(
+        get_probability_of_touch(option_type, 100, strikes, rate, 0, 1, yield_),
+        expected,
+    )
+    for strike, probability in zip(strikes, expected):
+        assert (
+            get_probability_of_touch(
+                option_type, 100, float(strike), rate, 0, 1, yield_
+            )
+            == probability
+        )
+
+
+def test_probability_of_touch_at_expiry():
+    strikes = np.array([95.0, 100.0, 105.0])
+    with np.errstate(divide="raise", invalid="raise"):
+        call = get_probability_of_touch("call", 100, strikes, 0.03, 0.2, 0)
+        put = get_probability_of_touch("put", 100, strikes, 0.03, 0.2, 0)
+    np.testing.assert_array_equal(call, [1, 1, 0])
+    np.testing.assert_array_equal(put, [0, 1, 1])
+
+
 def test_probability_of_touch_invalid_option_type_raises():
     with pytest.raises(ValueError):
         get_probability_of_touch("straddle", S0, 100.0, RATE, VOL, YEARS)  # type: ignore[arg-type]

@@ -661,6 +661,12 @@ def get_probability_of_touch(
     if option_type not in ("call", "put"):
         raise ValueError("Option type must be either 'call' or 'put'!")
 
+    if vol == 0 or years_to_maturity == 0:
+        terminal = s * exp((r - y) * years_to_maturity)
+        if option_type == "call":
+            return (maximum(s, terminal) >= x).astype(float)
+        return (-maximum(-s, -terminal) <= x).astype(float)
+
     mu = (r - y - 0.5 * vol * vol) / (vol * vol)
     lam = abs(mu)
     sigma = vol * sqrt(years_to_maturity)
