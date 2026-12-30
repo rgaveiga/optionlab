@@ -35,7 +35,7 @@ misspelled optional field may leave its default active.
 | `stock_commission` | float; `0.0` | Fixed amount subtracted once per active stock leg, not multiplied by `n`. No sign constraint in the schema. |
 | `discard_nonbusiness_days` | bool; `True` | Exclude weekends/holidays in date-based horizons; selects business-day year basis. |
 | `business_days_in_year` | int; `252` | Year denominator when discarding nonbusiness days. Supply a positive count; the schema itself does not impose positivity. |
-| `country` | str; `"US"` | Holiday country accepted by the `holidays` library for date-based counting. |
+| `country` | str; `"US"` | Holiday country accepted by the `holidays` library for date-based counting. `"US"` uses the New York Stock Exchange holidays, other countries their public holidays. |
 | `start_date` | date or None; `None` | Start date; use together with `target_date`. ISO `YYYY-MM-DD` strings are accepted by Pydantic. |
 | `target_date` | date or None; `None` | Evaluation date, strictly after `start_date`. |
 | `days_to_target_date` | int; `0` | Explicit horizon when not using dates; must be > 0 to satisfy the combined date validator, despite the field allowing zero. |

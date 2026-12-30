@@ -295,7 +295,8 @@ class Inputs(BaseModel):
     country: str = "US"
     """
     Country whose holidays will be counted if `discard_nonbusinessdays` is
-    set to `True`.
+    set to `True`. For the US, these are the holidays of the New York Stock
+    Exchange.
 
     The default is '*US*'.
     """
