@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## 1.10.1 (2026-12-30)
+
+- Fixed `get_nonbusiness_days` counting US federal holidays instead of the days the New York Stock Exchange is closed: Good Friday is now discarded, and Columbus Day and Veterans Day are not. Results of `run_strategy` change if `start_date` and `target_date` (or an expiration date) have one of these days between them.
+
 ## 1.10.0 (2026-12-21)
 
 - Several `run_strategy` calls on the same price domain (`min_stock`, `max_stock` and `price_step`) now share one cached stock price array instead of each making a copy; changing any of these inputs creates a new array.

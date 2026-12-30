@@ -9,7 +9,7 @@ from datetime import timedelta
 from functools import lru_cache
 
 import numpy as np
-from holidays import country_holidays
+from holidays import country_holidays, financial_holidays
 
 from optionlab.models import Outputs
 
@@ -28,7 +28,8 @@ def get_nonbusiness_days(
 
     `end_date`: end date.
 
-    `country`: country of the stock exchange.
+    `country`: country of the stock exchange. For the US, the holidays are those of
+    the New York Stock Exchange. For other countries, they are the public holidays.
 
     ### Returns
 
@@ -41,7 +42,13 @@ def get_nonbusiness_days(
         raise ValueError("End date must be after start date!")
 
     nonbusiness_days: int = 0
-    holidays = country_holidays(country)
+    # US federal holidays differ from the days the stock market is closed: it trades
+    # on Columbus Day and Veterans Day, but not on Good Friday.
+    holidays = (
+        financial_holidays("NYSE")
+        if country in ("US", "USA")
+        else country_holidays(country)
+    )
 
     for i in range(n_days):
         current_date = start_date + timedelta(days=i)

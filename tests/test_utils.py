@@ -22,6 +22,21 @@ def test_nonbusiness_days_with_us_holiday():
     assert get_nonbusiness_days(dt.date(2023, 1, 16), dt.date(2023, 2, 17)) == 9
 
 
+@pytest.mark.parametrize("country", ["US", "USA"])
+@pytest.mark.parametrize(
+    "start, end, nonbusiness_days",
+    [
+        # Weeks from Monday to Monday, against https://www.nyse.com/markets/hours-calendars
+        (dt.date(2027, 3, 22), dt.date(2027, 3, 29), 3),  # Closed on Good Friday
+        (dt.date(2027, 10, 11), dt.date(2027, 10, 18), 2),  # Open on Columbus Day
+        (dt.date(2027, 11, 8), dt.date(2027, 11, 15), 2),  # Open on Veterans Day
+        (dt.date(2027, 12, 27), dt.date(2028, 1, 3), 2),  # New Year on a Saturday
+    ],
+)
+def test_nonbusiness_days_follow_the_nyse(start, end, nonbusiness_days, country):
+    assert get_nonbusiness_days(start, end, country) == nonbusiness_days
+
+
 def test_nonbusiness_days_plain_week():
     # Monday to next Monday, no holidays: one weekend
     assert get_nonbusiness_days(dt.date(2023, 3, 6), dt.date(2023, 3, 13)) == 2
