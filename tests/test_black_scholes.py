@@ -1,5 +1,6 @@
 import numpy as np
 import pytest
+from scipy.integrate import quad
 from scipy.special import ndtr
 
 from optionlab.black_scholes import (
@@ -112,6 +113,65 @@ def test_probability_of_touch_otm_in_unit_interval():
 
     assert 0.0 < call_touch < 1.0
     assert 0.0 < put_touch < 1.0
+
+
+@pytest.mark.parametrize(
+    "option_type, strikes, rate, dividend_yield",
+    [
+        ("call", [104.5, 105.0, 105.5], 0.05, 0.0),
+        ("put", [94.5, 95.0, 95.5], 0.0, 0.05),
+    ],
+)
+def test_probability_of_touch_at_low_volatility(
+    option_type, strikes, rate, dividend_yield
+):
+    """The two terms of the closed form overflow and underflow separately."""
+    vol = 0.0025
+    drift = rate - dividend_yield - vol**2 / 2
+
+    def first_passage(strike):
+        # Integrate the first-passage density of the log-price over one year.
+        b = np.log(strike / S0)
+        mean, width = b / drift, vol / abs(drift)
+        return quad(
+            lambda t: abs(b)
+            / (vol * np.sqrt(2 * np.pi * t**3))
+            * np.exp(-((b - drift * t) ** 2) / (2 * vol**2 * t)),
+            max(mean - 12 * width, 1e-9),
+            1.0,
+            epsabs=1e-13,
+            limit=200,
+        )[0]
+
+    expected = [first_passage(strike) for strike in strikes]
+    args = (rate, vol, 1.0, dividend_yield)
+    field = f"{option_type}_prob_of_touch"
+
+    np.testing.assert_allclose(
+        get_probability_of_touch(option_type, S0, np.array(strikes), *args),
+        expected,
+        rtol=1e-8,
+    )
+    np.testing.assert_allclose(
+        getattr(get_bs_info(S0, np.array(strikes), *args), field), expected, rtol=1e-8
+    )
+    for strike, value in zip(strikes, expected):
+        assert get_probability_of_touch(
+            option_type, S0, strike, *args
+        ) == pytest.approx(value, rel=1e-8)
+        assert getattr(get_bs_info(S0, strike, *args), field) == pytest.approx(
+            value, rel=1e-8
+        )
+
+
+@pytest.mark.parametrize("rate", [0.05, 0.0])
+def test_probability_of_touch_put_with_zero_strike(rate):
+    args = (rate, VOL, YEARS, 0.0)
+
+    assert get_probability_of_touch("put", S0, 0.0, *args) == 0.0
+    np.testing.assert_array_equal(
+        get_probability_of_touch("put", S0, np.array([0.0, S0]), *args), [0.0, 1.0]
+    )
 
 
 def test_probability_of_touch_matches_get_bs_info():

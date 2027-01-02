@@ -1,5 +1,9 @@
 # CHANGELOG
 
+## Unreleased
+
+- Fix overflow in the probability of touch at low volatility, which made `get_bs_info` and `run_strategy` raise `OverflowError` and returned NaN for arrays of strikes.
+
 ## 1.10.0 (2026-12-21)
 
 - Several `run_strategy` calls on the same price domain (`min_stock`, `max_stock` and `price_step`) now share one cached stock price array instead of each making a copy; changing any of these inputs creates a new array.
