@@ -9,13 +9,15 @@ from math import erf, exp as scalar_exp, log as scalar_log, sqrt as scalar_sqrt
 from typing import cast
 
 from scipy import optimize
-from scipy.special import ndtr
+from scipy.special import log_ndtr, ndtr
 from numpy import (
     asarray,
     exp,
+    inf,
     isfinite,
     isscalar,
     maximum,
+    minimum,
     ndim,
     ones_like,
     pi,
@@ -25,6 +27,19 @@ from numpy import (
 from numpy.lib.scimath import log, sqrt
 
 from optionlab.models import BlackScholesInfo, OptionType, FloatOrNdarray
+
+
+def _exp_ndtr(a: FloatOrNdarray, b: FloatOrNdarray) -> FloatOrNdarray:
+    """
+    Return exp(a) * N(b), a term of the probability of touch, without overflow.
+
+    At low volatility exp(a) can overflow while N(b) underflows, although their
+    product is a probability. The cap at 1 only affects strikes already reached,
+    whose values are discarded.
+    """
+    # N(-inf) is zero whatever exp(a) is, as for a strike of zero.
+    exponent = where(b == -inf, -inf, a + log_ndtr(b))
+    return exp(minimum(exponent, 0.0))
 
 
 def get_bs_info(
@@ -109,17 +124,16 @@ def get_bs_info(
     # present in the risk-neutral drift above.
     lam = abs(mu)
     sigma = vol * sqrt_time
-    z = log(x / s) / sigma + lam * sigma
-    exp1 = mu + lam
-    exp2 = mu - lam
-    touch_high = (x / s) ** exp1
-    touch_low = (x / s) ** exp2
+    log_moneyness = log(x / s)
+    z = log_moneyness / sigma + lam * sigma
+    touch_high = (mu + lam) * log_moneyness
+    touch_low = (mu - lam) * log_moneyness
 
-    call_prob_of_touch_value = touch_high * ndtr(-z) + touch_low * ndtr(
-        2.0 * lam * sigma - z
+    call_prob_of_touch_value = _exp_ndtr(touch_high, -z) + _exp_ndtr(
+        touch_low, 2.0 * lam * sigma - z
     )
-    put_prob_of_touch_value = touch_high * ndtr(z) + touch_low * ndtr(
-        z - 2.0 * lam * sigma
+    put_prob_of_touch_value = _exp_ndtr(touch_high, z) + _exp_ndtr(
+        touch_low, z - 2.0 * lam * sigma
     )
 
     if isscalar(x):
@@ -129,7 +143,8 @@ def get_bs_info(
     else:
         call_prob_of_touch = where(s >= x, 1.0, call_prob_of_touch_value)
         put_prob_of_touch = where(s <= x, 1.0, put_prob_of_touch_value)
-    del z, touch_high, touch_low, call_prob_of_touch_value, put_prob_of_touch_value
+    del log_moneyness, z, touch_high, touch_low
+    del call_prob_of_touch_value, put_prob_of_touch_value
 
     d1 = (log(s / x) + (r - y + vol * vol / 2.0) * years_to_maturity) / sigma
     d2 = d1 - sigma
@@ -674,16 +689,14 @@ def get_probability_of_touch(
     exp2 = mu - lam
 
     def unreached(strike):
-        z = log(strike / s) / sigma + lam * sigma
+        log_moneyness = log(strike / s)
+        z = log_moneyness / sigma + lam * sigma
+        high, low = exp1 * log_moneyness, exp2 * log_moneyness
 
         if option_type == "call":
-            return ((strike / s) ** exp1) * ndtr(-z) + ((strike / s) ** exp2) * ndtr(
-                2.0 * lam * sigma - z
-            )
+            return _exp_ndtr(high, -z) + _exp_ndtr(low, 2.0 * lam * sigma - z)
 
-        return ((strike / s) ** exp1) * ndtr(z) + ((strike / s) ** exp2) * ndtr(
-            z - 2.0 * lam * sigma
-        )
+        return _exp_ndtr(high, z) + _exp_ndtr(low, z - 2.0 * lam * sigma)
 
     if ndim(x) == 0:
         reached = s >= x if option_type == "call" else s <= x
